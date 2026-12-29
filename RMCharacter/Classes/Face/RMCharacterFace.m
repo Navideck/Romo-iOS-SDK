@@ -144,7 +144,7 @@ int _audioBreakpoints[33] = {
                                    }
                                    // Animated into into new emotion
                                    [weakSelf.delegate expressionFaceAnimationDidStart];
-                                   [weakSelf transitionToEmotion:emotion];
+                                   [weakSelf transitionToEmotion:finalEmotion];
                                }];
     } else if (self.emoting || self.expressing) {
         // If we're currently animating, queue this as the final desired emotion
