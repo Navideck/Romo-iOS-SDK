@@ -511,10 +511,11 @@ static const float kVerifySendRate = 0.1; // 10Hz loop rate for verifying connec
 - (void)queueTxBytes:(NSData *)bytes
 {
     if (bytes.length && self.session.accessory.isConnected && !self.isShuttingDown) {
-        [self.txData appendData:bytes];
-        
-        if (self.session.outputStream.hasSpaceAvailable) {
-            @synchronized(self) {
+        // transmitBytes can replace txData on the stream's thread at any time, so appending must hold the lock too
+        @synchronized(self) {
+            [self.txData appendData:bytes];
+            
+            if (self.session.outputStream.hasSpaceAvailable) {
                 [self transmitBytes];
             }
         }
@@ -524,7 +525,9 @@ static const float kVerifySendRate = 0.1; // 10Hz loop rate for verifying connec
 
 - (void)clearTxBytes
 {
-    self.txData = nil;
+    @synchronized(self) {
+        self.txData = nil;
+    }
 }
 
 
