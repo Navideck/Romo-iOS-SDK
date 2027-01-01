@@ -536,7 +536,10 @@ static const float kVerifySendRate = 0.1; // 10Hz loop rate for verifying connec
 - (void)transmitQueuedBytes
 {
     @synchronized(self) {
-        [self transmitBytes];
+        // Another thread can have filled the stream meanwhile. It then reports free space again later.
+        if (self.session.outputStream.hasSpaceAvailable) {
+            [self transmitBytes];
+        }
     }
 }
 
