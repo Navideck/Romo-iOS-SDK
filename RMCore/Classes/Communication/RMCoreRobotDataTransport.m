@@ -493,10 +493,12 @@ static const float kVerifySendRate = 0.1; // 10Hz loop rate for verifying connec
         }
             
         case NSStreamEventHasSpaceAvailable:
-            // Send any queued commands
-            @synchronized(self) {
-                [self transmitBytes];
-            }
+            // Send any queued commands, but only after this callback has returned: the stream holds its own lock during it.
+            // queueTxBytes takes our lock first and then the stream's, so waiting for ours here can block both threads forever.
+            [self performSelector:@selector(transmitQueuedBytes)
+                         onThread:self.class.driverThread
+                       withObject:nil
+                    waitUntilDone:NO];
             break;
             
         default:
@@ -511,10 +513,11 @@ static const float kVerifySendRate = 0.1; // 10Hz loop rate for verifying connec
 - (void)queueTxBytes:(NSData *)bytes
 {
     if (bytes.length && self.session.accessory.isConnected && !self.isShuttingDown) {
-        [self.txData appendData:bytes];
-        
-        if (self.session.outputStream.hasSpaceAvailable) {
-            @synchronized(self) {
+        // transmitBytes can replace txData on the stream's thread at any time, so appending must hold the lock too
+        @synchronized(self) {
+            [self.txData appendData:bytes];
+            
+            if (self.session.outputStream.hasSpaceAvailable) {
                 [self transmitBytes];
             }
         }
@@ -524,7 +527,20 @@ static const float kVerifySendRate = 0.1; // 10Hz loop rate for verifying connec
 
 - (void)clearTxBytes
 {
-    self.txData = nil;
+    @synchronized(self) {
+        self.txData = nil;
+    }
+}
+
+
+- (void)transmitQueuedBytes
+{
+    @synchronized(self) {
+        // Another thread can have filled the stream meanwhile. It then reports free space again later.
+        if (self.session.outputStream.hasSpaceAvailable) {
+            [self transmitBytes];
+        }
+    }
 }
 
 
